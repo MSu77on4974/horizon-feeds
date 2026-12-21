@@ -1,0 +1,60 @@
+name: Daily feed collector
+
+# WHEN IT RUNS
+on:
+  # Monday to Friday at 06:30 UK time. GitHub adjusts for clock changes.
+  # The five parts are: minute, hour, day of month, month, days of week.
+  schedule:
+    - cron: "30 6 * * 1-5"
+      timezone: "Europe/London"
+
+  # When you press "Run workflow" on the Actions tab.
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days to look back"
+        default: "3"
+
+  # When the keywords, the script or this file change.
+  push:
+    paths:
+      - keywords.txt
+      - collect.py
+      - .github/workflows/daily.yml
+
+# Lets the job save the CSV to this repository, and nothing else.
+permissions:
+  contents: write
+
+# Never run two at once on the same branch.
+concurrency:
+  group: collector-${{ github.ref }}
+
+# WHAT IT DOES
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Get the files from this repository
+        uses: actions/checkout@v6
+
+      - name: Collect the latest items
+        env:
+          DAYS_BACK: ${{ inputs.days }}
+        run: python3 collect.py
+
+      # Runs even if one source failed, so you still get the others.
+      - name: Save the CSV if it changed
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -z "$(git status --porcelain feeds)" ]; then
+            echo "No change to save."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add feeds/latest.csv
+          git commit -m "Update latest.csv"
+          git pull --rebase
+          git push

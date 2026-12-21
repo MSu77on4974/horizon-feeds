@@ -1,0 +1,120 @@
+# KEYWORDS
+#
+# One word or phrase per line. Lines starting with # are notes and are ignored.
+# Capital letters and hyphens don't matter: counter-terrorism also finds "Counter Terrorism".
+# Whole words only: "police" will not find "policed".
+# Put * at the end to catch different endings: terroris* finds terrorism and terrorist.
+# Avoid very broad words. "security" alone would also find "social security".
+
+# --- Security ---
+national security
+protective security
+private security
+security industry
+SIA
+security threat*
+physical security
+economic security
+door supervis*
+security guard*
+CCTV
+facial recognition
+cyber security
+cybersecurity
+cyber resilience
+cyber crime
+state threat*
+foreign interference
+critical national infrastructure
+unmanned aircraft
+drone*
+
+# --- Policing and crime ---
+police
+policing
+crime
+criminal gang*
+serious violence
+knife*
+offensive weapon*
+firearm*
+county lines
+anti-social behaviour
+antisocial behaviour
+public order
+modern slavery
+human trafficking
+
+# --- Counter-terrorism ---
+terroris*
+counterterrorism
+Martyn's Law
+Protection of Premises
+extremis*
+radicalis*
+Prevent duty
+Prevent programme
+proscribed organisation*
+
+# --- Safeguarding ---
+safeguarding
+safeguard children
+child protection
+child sexual abuse
+child sexual exploitation
+child criminal exploitation
+children's social care
+keeping children safe
+working together to safeguard
+grooming gang*
+adults at risk
+vulnerable adult*
+missing children
+disclosure and barring
+DBS
+
+# --- Violence against women and girls ---
+VAWG
+violence against women
+domestic abuse
+domestic violence
+sexual violence
+sexual offence*
+sexual harassment
+sexual assault
+sex offender*
+rape
+stalking
+spiking
+coercive control
+controlling or coercive
+forced marriage
+female genital mutilation
+FGM
+honour based abuse
+intimate image*
+
+# --- Online safety ---
+online safety
+online harm*
+online abuse
+age verification
+age assurance
+deepfake*
+social media
+illegal content
+
+# --- Transport safety and security ---
+transport security
+transport safety
+transport police
+BTP
+rail security
+rail safety
+railway safety
+aviation security
+maritime security
+airport security
+bus safety
+taxi*
+private hire vehicle*
