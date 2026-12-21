@@ -1,8 +1,9 @@
 """
 Daily UK law and policy feed collector.
 
-Reads official sources, keeps recent items that match keywords.txt,
-and writes them to feeds/latest.csv. README.md explains it in plain English.
+Reads official sources, keeps recent items that match keywords.txt, drops
+those in exclude.txt, and writes the rest to feeds/latest.csv. New rows are also
+added to feeds/archive.csv. README.md explains it in plain English.
 It uses only what comes with Python, so there is nothing to install.
 """
 
@@ -47,13 +48,19 @@ GOVUK_DEPARTMENTS = {
 
 HERE = Path(__file__).resolve().parent
 KEYWORDS_FILE = HERE / "keywords.txt"
+EXCLUDE_FILE = HERE / "exclude.txt"
 OUTPUT_FILE = HERE / "feeds" / "latest.csv"
+ARCHIVE_FILE = HERE / "feeds" / "archive.csv"
 COLUMNS = ["date", "publisher", "title", "url", "type"]
 UK_TIME = ZoneInfo("Europe/London")
 MAX_PAGES = 30  # safety stop, far more than a few days ever needs
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 LEG = "{http://www.legislation.gov.uk/namespaces/metadata}"
+BILL_PAGE = "https://bills.parliament.uk/bills/"
+
+# Housekeeping steps that Parliament lists among a bill's real stages
+PROCEDURAL_STAGE = re.compile(r"\b(motion|resolution|bill reintroduced)\b", re.I)
 
 
 # ----- Small helpers -------------------------------------------------------
@@ -154,8 +161,38 @@ def fetch_legislation(publisher, feed, cutoff):
     raise RuntimeError("too many pages, dates may have stopped working")
 
 
+def stage_reached(stages, today):
+    """
+    Describe the latest stage that has actually happened.
+
+    Parliament's own "current stage" is often the next one, so this uses sitting
+    dates instead. Only dates before today count, because a sitting listed for
+    today may not have happened yet.
+    """
+    reached = []
+    for stage in stages:
+        if PROCEDURAL_STAGE.search(stage["description"]):
+            continue
+        dates = [datetime.fromisoformat(sitting["date"][:19]).date()
+                 for sitting in stage["stageSittings"] or [] if sitting["date"]]
+        past = [date for date in dates if date < today]
+        if past:
+            reached.append((max(past), stage["sortOrder"], stage))
+    if not reached:
+        return "Bill stage: none recorded yet"
+    date, _, stage = max(reached, key=lambda entry: entry[:2])
+    name = stage["description"]
+    for short, full in (("1st reading", "First Reading"), ("2nd reading", "Second Reading"),
+                        ("3rd reading", "Third Reading"), (" stage", " Stage")):
+        name = name.replace(short, full)
+    # Royal Assent belongs to neither House, which the API calls "Unassigned"
+    house = "" if stage["house"] == "Unassigned" else stage["house"] + " "
+    return f"Bill stage: {house}{name}, {date.day} {date:%b %Y}"
+
+
 def fetch_bills(publisher, _, cutoff):
     api = "https://bills-api.parliament.uk/api/v1/Bills"
+    today = datetime.now(UK_TIME).date()
     items = []
     for page in range(MAX_PAGES):
         bills = json.loads(download(
@@ -163,20 +200,20 @@ def fetch_bills(publisher, _, cutoff):
         for bill in bills:
             title = tidy(bill["shortTitle"])
             date = datetime.fromisoformat(bill["lastUpdate"][:19]).date()
-            search_text = title
+            search_text, kind = title, "Bill"
             if date >= cutoff:
-                # The list has no description, so look up the bill's long title
+                # The list lacks the long title and past stages, so look them up
                 detail = json.loads(download(f"{api}/{bill['billId']}"))
                 search_text += f" | {detail.get('longTitle') or ''}"
-            stage = bill.get("currentStage") or {}
-            stage = ", ".join(
-                filter(None, [stage.get("house"), stage.get("description")]))
+                stages = json.loads(
+                    download(f"{api}/{bill['billId']}/Stages?Take=100"))["items"]
+                kind = stage_reached(stages, today)
             items.append({
                 "date": date,
                 "publisher": publisher,
                 "title": title,
-                "url": f"https://bills.parliament.uk/bills/{bill['billId']}",
-                "type": f"Bill update ({stage})" if stage else "Bill update",
+                "url": f"{BILL_PAGE}{bill['billId']}",
+                "type": kind,
                 "search_text": search_text,
             })
         if not bills or items[-1]["date"] < cutoff:
@@ -192,7 +229,7 @@ SOURCES += [
 ]
 
 
-# ----- Step 2: keywords ----------------------------------------------------
+# ----- Step 2: keywords and exclusions -------------------------------------
 
 def simplify(text):
     """Ignore capitals, hyphens and curly apostrophes when comparing."""
@@ -200,22 +237,20 @@ def simplify(text):
     return tidy(re.sub(r"[-\u2010-\u2015]", " ", text))
 
 
-def load_keywords():
-    """Read keywords.txt and turn each line into a search pattern."""
-    keywords = []
-    for line in KEYWORDS_FILE.read_text(encoding="utf-8-sig").splitlines():
+def load_phrases(file):
+    """Read keywords.txt or exclude.txt and turn each line into a search pattern."""
+    phrases = []
+    for line in file.read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             pattern = re.escape(simplify(line)).replace(r"\*", r"\w*")
-            keywords.append((line, re.compile(rf"(?<!\w){pattern}(?!\w)")))
-    if not keywords:
-        sys.exit("keywords.txt has no keywords in it, so nothing could match.")
-    return keywords
+            phrases.append((line, re.compile(rf"(?<!\w){pattern}(?!\w)")))
+    return phrases
 
 
-def matching_keywords(item, keywords):
-    text = simplify(item["search_text"])
-    return [word for word, pattern in keywords if pattern.search(text)]
+def find_matches(text, phrases):
+    text = simplify(text)
+    return [phrase for phrase, pattern in phrases if pattern.search(text)]
 
 
 # ----- Step 3: remove duplicates -------------------------------------------
@@ -235,27 +270,62 @@ def remove_duplicates(items):
 
 # ----- Step 4: write the results -------------------------------------------
 
+def write_rows(file, items, header):
+    writer = csv.DictWriter(file, COLUMNS, extrasaction="ignore", lineterminator="\n")
+    if header:
+        writer.writeheader()
+    writer.writerows(items)
+
+
 def write_csv(items):
     OUTPUT_FILE.parent.mkdir(exist_ok=True)
-    # "utf-8-sig" makes Excel show pound signs and accents properly
-    with open(OUTPUT_FILE, "w", newline="", encoding="utf-8-sig") as file:
-        writer = csv.DictWriter(file, COLUMNS, extrasaction="ignore",
-                                lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(items)
+    with open(OUTPUT_FILE, "w", newline="", encoding="utf-8") as file:
+        write_rows(file, items, header=True)
 
 
-def write_report(counts, items, cutoff):
+def archive_key(row):
+    """
+    What makes a row "the same" as one already in the archive.
+
+    Pages and laws: same address and date, so a later update is a new row.
+    Bills: same address and stage, so admin edits don't add rows.
+    """
+    url = row["url"].rstrip("/").lower()
+    return (url, row["type"] if url.startswith(BILL_PAGE) else str(row["date"]))
+
+
+def update_archive(items):
+    """Add unseen rows to the end of the archive. Never alter existing rows."""
+    existing = ""
+    if ARCHIVE_FILE.exists():
+        existing = ARCHIVE_FILE.read_text(encoding="utf-8-sig")
+    seen = {archive_key(row) for row in csv.DictReader(existing.splitlines())}
+    new = [item for item in reversed(items) if archive_key(item) not in seen]
+    with open(ARCHIVE_FILE, "a", newline="", encoding="utf-8") as file:
+        if existing and not existing.endswith("\n"):
+            file.write("\n")
+        write_rows(file, new, header=not existing)
+    return len(new)
+
+
+def write_report(counts, items, excluded, archived, cutoff):
     """Show what happened, on screen and on the GitHub run page."""
     lines = [f"## Items dated {cutoff} or later", "",
              "| Source | Fetched | Recent | Matched | Status |",
              "|---|---|---|---|---|"]
     lines += [f"| {' | '.join(str(cell) for cell in row)} |" for row in counts]
-    lines += ["", f"**{len(items)} rows after removing duplicates**", "",
+    lines += ["", f"**{len(items)} rows after exclusions and removing duplicates. "
+              f"{archived} new in the archive.**", "",
               "| Date | Title | Keywords that matched |", "|---|---|---|"]
     for item in items:
         title = item["title"].replace("|", "/")
         lines.append(f"| {item['date']} | {title} | {', '.join(item['matched'])} |")
+    if excluded:
+        lines += ["", f"**{len(excluded)} rows dropped by exclude.txt**", "",
+                  "| Date | Title | Phrases that dropped it |", "|---|---|---|"]
+    for item in excluded:
+        title = item["title"].replace("|", "/")
+        lines.append(f"| {item['date']} | {title} | {', '.join(item['dropped_by'])} |")
     report = "\n".join(lines) + "\n"
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -268,7 +338,10 @@ def write_report(counts, items, cutoff):
 def main():
     days_back = int(os.environ.get("DAYS_BACK") or DAYS_BACK)
     cutoff = datetime.now(UK_TIME).date() - timedelta(days=days_back)
-    keywords = load_keywords()
+    keywords = load_phrases(KEYWORDS_FILE)
+    if not keywords:
+        sys.exit("keywords.txt has no keywords in it, so nothing could match.")
+    exclusions = load_phrases(EXCLUDE_FILE) if EXCLUDE_FILE.exists() else []
     matched, counts, failed = [], [], []
 
     for name, fetch, setting in SOURCES:
@@ -283,20 +356,27 @@ def main():
             continue
         recent = [item for item in fetched if item["date"] >= cutoff]
         for item in recent:
-            item["matched"] = matching_keywords(item, keywords)
+            item["matched"] = find_matches(item["search_text"], keywords)
         hits = [item for item in recent if item["matched"]]
         matched += hits
         counts.append((name, len(fetched), len(recent), len(hits), "OK"))
 
-    items = remove_duplicates(matched)
-    write_report(counts, items, cutoff)
+    for item in matched:
+        item["dropped_by"] = find_matches(item["title"], exclusions)
+    items = remove_duplicates([i for i in matched if not i["dropped_by"]])
+    excluded = remove_duplicates([i for i in matched if i["dropped_by"]])
+
+    archived = 0
+    if len(failed) < len(SOURCES):
+        write_csv(items)
+        archived = update_archive(items)
+    write_report(counts, items, excluded, archived, cutoff)
 
     if len(failed) == len(SOURCES):
-        sys.exit("Every source failed, so feeds/latest.csv was left as it was.")
-    write_csv(items)
+        sys.exit("Every source failed, so both CSV files were left as they were.")
     if failed:
-        sys.exit("feeds/latest.csv was updated, but these sources are missing "
-                 "from it: " + ", ".join(failed))
+        sys.exit("The CSV files were updated, but these sources are missing "
+                 "from this run: " + ", ".join(failed))
 
 
 if __name__ == "__main__":
