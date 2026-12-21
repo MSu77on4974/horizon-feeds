@@ -15,14 +15,15 @@ on:
         description: "How many days to look back"
         default: "3"
 
-  # When the keywords, the script or this file change.
+  # When the keywords, exclusions, the script or this file change.
   push:
     paths:
       - keywords.txt
+      - exclude.txt
       - collect.py
       - .github/workflows/daily.yml
 
-# Lets the job save the CSV to this repository, and nothing else.
+# Lets the job save the CSVs to this repository, and nothing else.
 permissions:
   contents: write
 
@@ -45,7 +46,7 @@ jobs:
         run: python3 collect.py
 
       # Runs even if one source failed, so you still get the others.
-      - name: Save the CSV if it changed
+      - name: Save the CSVs if they changed
         if: ${{ !cancelled() }}
         run: |
           if [ -z "$(git status --porcelain feeds)" ]; then
@@ -54,7 +55,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add feeds/latest.csv
-          git commit -m "Update latest.csv"
+          git add feeds
+          git commit -m "Update feeds"
           git pull --rebase
           git push

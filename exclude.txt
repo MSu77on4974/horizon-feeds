@@ -1,0 +1,14 @@
+# EXCLUDE LIST
+#
+# Rows are dropped if their TITLE contains any of these, even if a keyword matched.
+# Same rules as keywords.txt: one word or phrase per line, # for notes,
+# capitals and hyphens don't matter, * at the end catches different endings.
+# Each run's page on the Actions tab lists what was dropped and why.
+
+remuneration
+remit letter
+pay review
+pay bodies
+appointed chair
+wildlife
+endangered species
