@@ -140,7 +140,7 @@ def fetch_legislation(publisher, feed, cutoff):
             kind = entry.find(LEG + "DocumentMainType").get("Value")
             kind = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", kind)
             kind = kind.replace("United Kingdom", "UK")
-            if title == "Correction Slip":
+            if title.lower() == "correction slip":
                 # Say which law is being corrected, e.g. UKSI 2026/1227
                 law, year, number = urllib.parse.urlparse(link).path.split("/")[1:4]
                 title = f"Correction Slip: {law.upper()} {year}/{number}"
