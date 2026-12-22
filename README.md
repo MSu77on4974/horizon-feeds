@@ -1,6 +1,6 @@
 # Daily UK law and policy feed
 
-Every weekday at 06:30 UK time, this collects new and updated items from official UK sources. It keeps the ones that match your keywords, drops anything on your exclude list and saves the rest to [`feeds/latest.csv`](feeds/latest.csv). New rows are also added to [`feeds/archive.csv`](feeds/archive.csv), which keeps the full history.
+Every weekday morning, at 05:13 and again at 06:17 UK time, this collects new and updated items from official UK sources. It keeps the ones that match your keywords, drops anything on your exclude list and saves the rest to [`feeds/latest.csv`](feeds/latest.csv). New rows are also added to [`feeds/archive.csv`](feeds/archive.csv), which keeps the full history.
 
 ## The files
 
@@ -76,12 +76,13 @@ Click the failed run. The table shows which source failed. The other sources are
 
 ## Other changes
 
-- **Time:** in `daily.yml`, `30 6 * * 1-5` means minute 30, hour 6, Monday to Friday. Clock changes are handled for you.
+- **Time:** `daily.yml` has two start times. `17 6 * * 1-5` means minute 17, hour 6, Monday to Friday. Clock changes are handled for you.
 - **Departments:** add or remove a line in the list at the top of `collect.py`.
 
 ## Good to know
 
-- 06:30 is a target. GitHub sometimes starts late and occasionally skips a run.
+- The start times are targets. GitHub can start timed runs late, sometimes by hours, and occasionally skips one. That is why there are two. The second run refreshes `latest.csv` and never duplicates the archive.
+- If you need the CSV and neither run has appeared, press **Run workflow**.
 - GitHub can switch off timers in public repositories after 60 days without activity. If that happens, the Actions tab shows a button to turn it back on.
 - While this repository is public, anyone can see your keywords, exclude list and results.
 - To see an older CSV, open `feeds/latest.csv` and click **History**.
