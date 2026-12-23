@@ -2,14 +2,15 @@ name: Daily feed collector
 
 # WHEN IT RUNS
 on:
-  # Monday to Friday at 05:13 and 06:17 UK time. GitHub adjusts for clock changes.
-  # The second is a backup, because GitHub sometimes starts timed runs late.
+  # Every day at 18:07 and 21:17 UK time. GitHub adjusts for clock changes.
+  # Evening starts leave hours to spare, so the feed is ready by 06:30 next morning
+  # even if GitHub starts late. The second is a backup in case it skips the first.
   # Odd minutes avoid the busiest times. Running twice does no harm.
   # The five parts are: minute, hour, day of month, month, days of week.
   schedule:
-    - cron: "13 5 * * 1-5"
+    - cron: "7 18 * * *"
       timezone: "Europe/London"
-    - cron: "17 6 * * 1-5"
+    - cron: "17 21 * * *"
       timezone: "Europe/London"
 
   # When you press "Run workflow" on the Actions tab.
